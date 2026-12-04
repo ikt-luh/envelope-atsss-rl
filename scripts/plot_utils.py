@@ -347,7 +347,7 @@ def plot_bytes_sent(records: List[Dict[str, Any]], out_path: Path) -> None:
 
     ax.set_xlabel("Step")
 
-    fig.suptitle("Total bytes sent per episode", fontsize=12, fontweight="bold")
+    fig.suptitle("Total bytes sent", fontsize=12, fontweight="bold")
     fig.tight_layout()
     fig.savefig(out_path, dpi=150)
     plt.close(fig)
