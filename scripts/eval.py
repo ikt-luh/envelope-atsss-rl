@@ -279,6 +279,13 @@ def _run_eval_steps(
 
 
 def np_arr_summary_dict(arr: np.ndarray):
+    if arr.size == 0:
+        return {
+            "mean": np.nan,
+            "min": np.nan,
+            "max": np.nan,
+            "std": np.nan
+        }
     return {
         "mean": np.mean(arr),
         "min": np.min(arr),
@@ -515,14 +522,12 @@ def main() -> int:
                     all_records.extend(sc_records)
 
                     # per-scenario summary
-                    ok = [r for r in sc_records if r["ok"]]
-                    rewards = [r["reward"] for r in ok if r.get("reward") is not None]
-                    wifi_ratios = [r["wifi_ratio"] for r in ok if r.get("wifi_ratio") is not None]
+                    rewards = [r["reward"] for r in sc_records if r.get("reward") is not None]
+                    wifi_ratios = [r["wifi_ratio"] for r in sc_records if r.get("wifi_ratio") is not None]
                     episode_summaries.append({
                         "episode_index": episode_index,
                         "scenario_label": label,
                         "traffic_class": tc,
-                        "steps_ok": len(ok),
                         "steps_total": len(sc_records),
                         "episode_reward_total": round(sum(rewards), 4) if rewards else None,
                         "reward_mean_per_step": round(sum(rewards) / len(rewards), 4) if rewards else None,

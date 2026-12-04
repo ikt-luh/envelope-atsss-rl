@@ -564,7 +564,7 @@ def plot_reward_by_scenario(episode_rows: List[Dict[str, Any]], out_path: Path) 
     for r in labeled:
         lbl = r["scenario_label"]
         groups_total.setdefault(lbl, []).append(r["episode_reward_total"])
-        steps = r.get("steps_ok") or r.get("steps_total") or 1
+        steps = r.get("steps_total") or 1
         groups_per_step.setdefault(lbl, []).append(r["episode_reward_total"] / steps)
 
     labels = sorted(groups_total.keys())
