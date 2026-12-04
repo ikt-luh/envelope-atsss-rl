@@ -311,6 +311,8 @@ def main() -> int:
         ue_5g_iface=config.PMF_UE_5G_IFACE,
         use_uplink=config.PMF_USE_UPLINK,
         asynchronous=config.PMF_ASYNCHRONOUS,
+        get_plr_from_rtt_job=config.PMF_PLR_FROM_RTT_JOB,
+        pacing_ms=config.PMF_PACING_MS,
     )
     print(f"[train] PMF: UE={config.PMF_UE_URL} UPF={config.PMF_UPF_URL}")
 

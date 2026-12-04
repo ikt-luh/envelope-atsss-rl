@@ -39,7 +39,7 @@ def _env_bool(key: str, default: bool) -> bool:
 
 AGENT_TYPE: str = (_env("AGENT_TYPE", "ppo") or "ppo").strip().lower()
 REWARD_TYPE: str = _env("REWARD_TYPE", "logarithmic")
-REWARD_R_MAX: float = _env_float("REWARD_R_MAX", 1.0)
+REWARD_R_MAX: float = _env_float("REWARD_R_MAX", 0.250)
 REWARD_EPSILON: float = _env_float("REWARD_EPSILON", 1e-6)
 REWARD_ALPHA: float = _env_float("REWARD_ALPHA", 25)
 SESSION_ID: str = _env("SESSION_ID", "cam-session-001")
@@ -73,9 +73,12 @@ PMF_ASYNCHRONOUS: bool = _env_bool("PMF_ASYNCHRONOUS", False)
 
 # pmf measurement parameters
 PMF_PROBE_COUNT: int = _env_int("PMF_PROBE_COUNT", 5)
-PMF_PROBE_TIMEOUT_MS: int = _env_int("PMF_PROBE_TIMEOUT_MS", 1000)
-PMF_REQUEST_TIMEOUT: float = _env_float("PMF_REQUEST_TIMEOUT", 5.0)
-PMF_JOB_TIMEOUT: float = _env_float("PMF_JOB_TIMEOUT", 30.0)
+PMF_PROBE_TIMEOUT_MS: int = _env_int("PMF_PROBE_TIMEOUT_MS", 250)
+PMF_PACING_MS: int = _env_int("PMF_PACING_MS", 175)
+PMF_REQUEST_TIMEOUT: float = _env_float("PMF_REQUEST_TIMEOUT", 1.0)
+PMF_JOB_TIMEOUT: float = _env_float("PMF_JOB_TIMEOUT", 1.0)
+
+PMF_PLR_FROM_RTT_JOB: bool = _env_bool("PMF_PLR_FROM_RTT_JOB", True)
 
 # cache ttl for pmf metrics (seconds). cached metrics older than this
 # are considered stale and will not be served to the RL agent.

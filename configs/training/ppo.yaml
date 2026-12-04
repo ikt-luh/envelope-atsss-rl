@@ -4,7 +4,7 @@ checkpoint_freq: 10
 session_id: ppo-train
 
 reward_params:
-  r_max: 1.0
+  r_max: 0.250  # should match the PMF probe timeout (in seconds). Note that the eval separately uses config.REWARD_R_MAX
   epsilon: 1.0e-6
   alpha: 0 # WARNING: No stability penalty
 # WARNING: Do NOT enable early termination with --with-scenarios. Easy scenarios

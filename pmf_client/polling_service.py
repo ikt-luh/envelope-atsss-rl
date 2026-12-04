@@ -116,7 +116,8 @@ class PMFPollingService:
                  use_uplink: bool = True,
                  asynchronous: bool = True,
                  inter_job_wait_time_s: Optional[int] = None,
-                 get_plr_from_rtt_job = True):
+                 get_plr_from_rtt_job: bool = True,
+                 pacing_ms: float = 50.0):
 
         self.pmf_ue_url = pmf_ue_url.rstrip('/')
         self.pmf_upf_url = pmf_upf_url.rstrip('/')
@@ -135,6 +136,7 @@ class PMFPollingService:
         self.asynchronous = asynchronous
         self.inter_job_wait_time_s = inter_job_wait_time_s
         self.get_plr_from_rtt_job = get_plr_from_rtt_job
+        self.pacing_ms = pacing_ms
 
         self._cache = CachedMetrics()
         self._cache_lock = Lock()
@@ -332,11 +334,12 @@ class PMFPollingService:
 
     def _submit_rtt_job_uplink(self, access_type: str, iface: str, source_ip: str, job_type: str) -> Optional[PMFJob]:
         try:
-            url = f"{self.pmf_ue_url}/rtt_udp"
+            url = f"{self.pmf_ue_url}/rtt_udp_fast"
             payload = {
                 "target": self.upf_ip,
                 "count": self.probe_count,
                 "timeout_ms": self.probe_timeout_ms,
+                "pacing_ms": self.pacing_ms,
                 "access_type": access_type,
                 "iface": iface,
                 "source_ip": source_ip
@@ -390,6 +393,7 @@ class PMFPollingService:
                 "target": target_ip,
                 "count": self.probe_count,
                 "timeout_ms": self.probe_timeout_ms,
+                "pacing_ms": self.pacing_ms,
                 "access_type": access_type,
                 "iface": iface,
                 "source_ip": self.upf_ip
@@ -438,6 +442,7 @@ class PMFPollingService:
                 "target": self.upf_ip,
                 "count": self.probe_count,
                 "timeout_ms": self.probe_timeout_ms,
+                "pacing_ms": self.pacing_ms,
                 "access_type": access_type,
                 "iface": iface,
                 "source_ip": source_ip
@@ -486,6 +491,7 @@ class PMFPollingService:
                 "target": target_ip,
                 "count": self.probe_count,
                 "timeout_ms": self.probe_timeout_ms,
+                "pacing_ms": self.pacing_ms,
                 "access_type": access_type,
                 "iface": iface,
                 "source_ip": self.upf_ip

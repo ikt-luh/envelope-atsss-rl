@@ -132,11 +132,11 @@ def check_pmf_client_metrics(
         dry_run=False,
         pmf_ue_url=pmf_ue_url,
         pmf_upf_url=pmf_upf_url,
-        use_polling=True,
-        poll_interval=0.1,
+        use_polling=config.USE_PMF_POLLING,
+        poll_interval=config.PMF_POLL_INTERVAL,
         job_timeout=timeout,
         request_timeout=config.PMF_REQUEST_TIMEOUT,
-        probe_count=5,
+        probe_count=config.PMF_PROBE_COUNT,
         probe_timeout_ms=config.PMF_PROBE_TIMEOUT_MS,
         cache_max_age=config.PMF_CACHE_MAX_AGE,
         upf_ip=config.PMF_UPF_IP,
@@ -145,7 +145,9 @@ def check_pmf_client_metrics(
         ue_wifi_iface=config.PMF_UE_WIFI_IFACE,
         ue_5g_iface=config.PMF_UE_5G_IFACE,
         use_uplink=config.PMF_USE_UPLINK,
-        asynchronous=False
+        asynchronous=config.PMF_ASYNCHRONOUS,
+        get_plr_from_rtt_job=config.PMF_PLR_FROM_RTT_JOB,
+        pacing_ms=config.PMF_PACING_MS,
     )
     # PMFClientManager.__init__ already starts the polling service.
 

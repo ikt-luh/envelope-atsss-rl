@@ -403,7 +403,9 @@ def main() -> int:
         ue_wifi_iface=config.PMF_UE_WIFI_IFACE,
         ue_5g_iface=config.PMF_UE_5G_IFACE,
         use_uplink=config.PMF_USE_UPLINK,
-        asynchronous=config.PMF_ASYNCHRONOUS
+        asynchronous=config.PMF_ASYNCHRONOUS,
+        get_plr_from_rtt_job=config.PMF_PLR_FROM_RTT_JOB,
+        pacing_ms=config.PMF_PACING_MS,
     )
     # first poll cycle can take job_timeout (30s) or more; allow enough time
     wait_s = max(40.0, config.PMF_JOB_TIMEOUT + 10)

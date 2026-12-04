@@ -58,7 +58,9 @@ class PMFClientManager:
                  ue_5g_iface: str = "",
                  use_uplink: bool = True,
                  asynchronous: bool = True,
-                 inter_job_wait_time_s: Optional[int] = None):
+                 inter_job_wait_time_s: Optional[int] = None,
+                 get_plr_from_rtt_job: bool = True,
+                 pacing_ms: float = 50.0):
 
         self.dry_run = dry_run
         # TODO: Dynamic run should be replaced and controlled by scenarios applier
@@ -89,7 +91,9 @@ class PMFClientManager:
                 ue_5g_iface=ue_5g_iface,
                 use_uplink=use_uplink,
                 asynchronous=asynchronous,
-                inter_job_wait_time_s=inter_job_wait_time_s
+                inter_job_wait_time_s=inter_job_wait_time_s,
+                get_plr_from_rtt_job=get_plr_from_rtt_job,
+                pacing_ms=pacing_ms,
             )
             self.polling_service.start()
             logger.info("PMF Polling Service enabled")
