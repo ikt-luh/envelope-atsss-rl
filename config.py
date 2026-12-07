@@ -68,15 +68,18 @@ PMF_UE_5G_IFACE: str = _env("PMF_UE_5G_IFACE", _PMF_UE_5G_IFACE_DEFAULT)
 
 PMF_USE_UPLINK: bool = _env_bool("PMF_USE_UPLINK", True)
 USE_PMF_POLLING: bool = _env_bool("USE_PMF_POLLING", True)
-PMF_POLL_INTERVAL: float = _env_float("PMF_POLL_INTERVAL", 0.1)
+# target time interval of poll requests (in s)
+PMF_POLL_INTERVAL: float = _env_float("PMF_POLL_INTERVAL", 0.05)
 PMF_ASYNCHRONOUS: bool = _env_bool("PMF_ASYNCHRONOUS", False)
 
 # pmf measurement parameters
 PMF_PROBE_COUNT: int = _env_int("PMF_PROBE_COUNT", 5)
 PMF_PROBE_TIMEOUT_MS: int = _env_int("PMF_PROBE_TIMEOUT_MS", 250)
-PMF_PACING_MS: int = _env_int("PMF_PACING_MS", 175)
+PMF_PACING_MS: int = _env_int("PMF_PACING_MS", 150)
 PMF_REQUEST_TIMEOUT: float = _env_float("PMF_REQUEST_TIMEOUT", 1.0)
 PMF_JOB_TIMEOUT: float = _env_float("PMF_JOB_TIMEOUT", 1.0)
+# how long to sleep after submitting a job (sync mode only)
+PMF_POLL_START_SLEEP: float = _env_float("PMF_POLL_START_SLEEP", 0.65)
 
 PMF_PLR_FROM_RTT_JOB: bool = _env_bool("PMF_PLR_FROM_RTT_JOB", True)
 

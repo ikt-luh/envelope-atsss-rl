@@ -9,6 +9,8 @@ import requests
 from datetime import datetime
 from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 
+import config
+
 logger = logging.getLogger(__name__)
 # logger.setLevel(logging.INFO)
 
@@ -173,6 +175,7 @@ class PMFPollingService:
 
         self.running = False
         self.stop_event.set()
+        self._trigger_event.set()
 
         if self.polling_thread:
             self.polling_thread.join(timeout=5.0)
@@ -249,15 +252,25 @@ class PMFPollingService:
                 # wait until polling is triggered
                 self._trigger_event.wait()
                 self._trigger_event.clear()
-                self._submit_measurement_jobs() # submit all jobs
-                while self.running and len(self.active_jobs) > 0 and not self.stop_event.is_set():
-                    # continuously check if results are ready 
-                    try:
-                        self._poll_job_results()
-                        self._cleanup_old_jobs()
-                        time.sleep(self.poll_interval)
-                    except Exception as e:
-                        logger.error(f"Error in polling loop: {e}", exc_info=True)
+                if not self.stop_event.is_set():
+                    self._submit_measurement_jobs()  # submit all jobs
+                    time.sleep(config.PMF_POLL_START_SLEEP)
+                    cycle_start_time = time.time()
+                    while self.running and len(self.active_jobs) > 0 and not self.stop_event.is_set():
+                        # continuously check if results are ready
+                        try:
+                            # logger.info(f"Polling @ relative time {time.time() - cycle_start_time}")
+                            self._poll_job_results()
+                            self._cleanup_old_jobs()
+                            # avoid sleep if not necessary
+                            if self.running and len(self.active_jobs) > 0 and not self.stop_event.is_set():
+                                # logger.info(f"Relative time after check: {time.time() - cycle_start_time}")
+                                now = time.time()
+                                sleep_time = self.poll_interval - ((now - cycle_start_time) % self.poll_interval)
+                                # logger.info(f"Sleep for {sleep_time}")
+                                time.sleep(sleep_time)
+                        except Exception as e:
+                            logger.error(f"Error in polling loop: {e}", exc_info=True)
 
         logger.info("PMF polling loop stopped")
 
@@ -607,14 +620,9 @@ class PMFPollingService:
             if job.status != "pending":
                 continue
 
-            now = time.time()
-            age = now - job.submitted_at 
-            if age > self.job_timeout:
-                logger.warning(f"Job {job_id} ({job.job_type}) timed out after {age:.2f}s")
-                job.status = "failed"
-                self._update_cache_for_timeout(job, now)                
-                continue
-
+            poll_start = time.time()
+            # note that we accept poll results that arrive 1 cycle too late or "just in time"
+            age = poll_start - job.submitted_at
             try:
                 # try to poll result from PMF
                 if job.job_type.startswith("rtt_"):
@@ -625,6 +633,12 @@ class PMFPollingService:
                     continue
 
                 if result is None:
+                    if age > self.job_timeout:
+                        logger.warning(f"Job {job_id} ({job.job_type}) timed out after {age:.2f}s")
+                        job.status = "failed"
+                        self._update_cache_for_timeout(job, poll_start)
+                        continue
+
                     logger.info(
                         f"Job {job_id} ({job.job_type}) still pending "
                         f"(age={age:.0f}s, result=None/404)"

@@ -115,8 +115,6 @@ def check_pmf_client_metrics(
     session_id: str,
     pmf_ue_url: str,
     pmf_upf_url: str,
-    wait_s: float = 45.0,
-    job_timeout: float | None = None,
 ) -> bool:
     """Create PMFClientManager, wait for cache, try get_metrics."""
     try:
@@ -125,16 +123,14 @@ def check_pmf_client_metrics(
         print("  PMF client metrics: SKIP (pmf_client not importable)")
         return False
 
-    timeout = job_timeout if job_timeout is not None else max(60.0, config.PMF_JOB_TIMEOUT)
-    effective_wait = max(wait_s, timeout + 15)
-    print(f"  Creating PMF client (poll_interval=2s, job_timeout={timeout}s, waiting up to {effective_wait}s for cache)...")
+    print(f"  Creating PMF client (poll_interval={config.PMF_POLL_INTERVAL}s, job_timeout={config.PMF_JOB_TIMEOUT}s...")
     client = PMFClientManager(
         dry_run=False,
         pmf_ue_url=pmf_ue_url,
         pmf_upf_url=pmf_upf_url,
         use_polling=config.USE_PMF_POLLING,
         poll_interval=config.PMF_POLL_INTERVAL,
-        job_timeout=timeout,
+        job_timeout=config.PMF_JOB_TIMEOUT,
         request_timeout=config.PMF_REQUEST_TIMEOUT,
         probe_count=config.PMF_PROBE_COUNT,
         probe_timeout_ms=config.PMF_PROBE_TIMEOUT_MS,
@@ -151,19 +147,17 @@ def check_pmf_client_metrics(
     )
     # PMFClientManager.__init__ already starts the polling service.
 
-    for i in range(int(effective_wait / 2) + 1):
-        metrics = client.get_metrics(session_id)
-        if metrics is not None:
-            client.shutdown()
-            print(
-                f"  PMF metrics: OK "
-                f"(wifi_rtt={metrics.wifi_rtt_ms:.1f}ms, "
-                f"5g_rtt={metrics.fiveg_rtt_ms:.1f}ms, "
-                f"wifi_plr={metrics.wifi_plr:.1f}, "
-                f"5g_plr={metrics.fiveg_plr:.1f})"
-            )
-            return True
-        time.sleep(2)
+    metrics = client.get_metrics(session_id)
+    if metrics is not None:
+        client.shutdown()
+        print(
+            f"  PMF metrics: OK "
+            f"(wifi_rtt={metrics.wifi_rtt_ms:.1f}ms, "
+            f"5g_rtt={metrics.fiveg_rtt_ms:.1f}ms, "
+            f"wifi_plr={metrics.wifi_plr:.1f}, "
+            f"5g_plr={metrics.fiveg_plr:.1f})"
+        )
+        return True
 
     try:
         polling_status = client.get_polling_status()
@@ -196,8 +190,6 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Check PMF connectivity")
     parser.add_argument("--ue-url", default=None, help="PMF UE URL (default: from config/env)")
     parser.add_argument("--upf-url", default=None, help="PMF UPF URL (default: from config/env)")
-    parser.add_argument("--wait-s", type=float, default=45.0, help="Seconds to wait for PMF cache (default: 45)")
-    parser.add_argument("--job-timeout", type=float, default=None, help="PMF job timeout in seconds (default: max(60, PMF_JOB_TIMEOUT))")
     parser.add_argument("--skip-metrics", action="store_true", help="Skip full metrics check (faster)")
     args = parser.parse_args()
 
@@ -234,8 +226,6 @@ def main() -> int:
             config.SESSION_ID,
             ue_url,
             upf_url,
-            wait_s=args.wait_s,
-            job_timeout=args.job_timeout,
         ):
             ok = False
         print()
