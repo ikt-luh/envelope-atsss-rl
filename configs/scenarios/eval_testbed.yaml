@@ -12,7 +12,7 @@ bulk_mbps: 10
 rtt_pairs:
   - { wifi: 0, fiveg: 0 }
   - { wifi: 25, fiveg: 0 }
-  - { wifi: 50, fiveg: 0 }
+  - { wifi: 45, fiveg: 0 }
 
 loss_pairs:
   - { wifi: 0.0, fiveg: 0.0 }

@@ -10,8 +10,8 @@ control_bandwidth_mbps: 0.5
 bulk_mbps: 10
 
 rtt_pairs: # rtt in ms
-  # baseline is wifi ~3ms, 5g ~25ms
-  - { wifi: [0, 47], fiveg: [0, 25] }
+  # baseline is wifi ~5ms, 5g ~30ms
+  - { wifi: [0, 45], fiveg: [0, 20] }
 
 loss_pairs: # loss in percent
   - { wifi: [0, 5], fiveg: [0, 5] }
