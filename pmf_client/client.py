@@ -71,6 +71,7 @@ class PMFClientManager:
         self.use_polling = use_polling
         self.polling_service: Optional['PMFPollingService'] = None
         self.asynchronous = asynchronous
+        self.probe_timeout_ms = probe_timeout_ms
 
         # TODO: As polling is the only implemented option, it could be better to merge this code with PMFPollingService
         if not self.dry_run and use_polling:
@@ -155,13 +156,17 @@ class PMFClientManager:
             wifi_rtt_mean, fiveg_rtt_mean, wifi_plr_mean, fiveg_plr_mean = self.get_dry_run_metrics_mean()
 
             # create dummy probes and return dummy metrics
-            wifi_rtt_probes = np.clip(np.random.normal(wifi_rtt_mean, 2, size=(self.probe_count)), a_min=0, a_max=100_000_000)
-            fiveg_rtt_probes = np.clip(np.random.normal(fiveg_rtt_mean, 2, size=(self.probe_count)), a_min=0, a_max=100_000_000)
-            wifi_plr = np.clip(np.random.normal(wifi_plr_mean, 0.003, size=(self.probe_count)).mean(), a_min=0, a_max=1)
-            fiveg_plr = np.clip(np.random.normal(fiveg_plr_mean, 0.003, size=(self.probe_count)).mean(), a_min=0, a_max=1)
+            wifi_probes_lost = np.random.rand(self.probe_count) < wifi_plr_mean
+            wifi_plr = wifi_probes_lost.mean()
+            wifi_rtt_probes = np.clip(np.random.normal(wifi_rtt_mean, 2, size=(self.probe_count)), a_min=0, a_max=100_000_000)[~wifi_probes_lost]
+
+            fiveg_probes_lost = np.random.rand(self.probe_count) < fiveg_plr_mean
+            fiveg_plr = fiveg_probes_lost.mean()
+            fiveg_rtt_probes = np.clip(np.random.normal(fiveg_rtt_mean, 2, size=(self.probe_count)), a_min=0, a_max=100_000_000)[~fiveg_probes_lost]
+
             return PMFMetrics(
-                wifi_rtt_ms=wifi_rtt_probes.mean(),
-                fiveg_rtt_ms=fiveg_rtt_probes.mean(),
+                wifi_rtt_ms=wifi_rtt_probes.mean() if wifi_rtt_probes.size else self.probe_timeout_ms,
+                fiveg_rtt_ms=fiveg_rtt_probes.mean() if fiveg_rtt_probes.size else self.probe_timeout_ms,
                 wifi_valid=True,
                 fiveg_valid=True,
                 wifi_plr=wifi_plr,
@@ -169,12 +174,12 @@ class PMFClientManager:
                 timestamp="dummy_time",
                 session_id=session_id,
                 source="source",
-                wifi_rtt_min_ms=wifi_rtt_probes.min(),
-                wifi_rtt_max_ms=wifi_rtt_probes.max(),
-                wifi_rtt_std_ms=wifi_rtt_probes.std(),
-                fiveg_rtt_min_ms=fiveg_rtt_probes.min(),
-                fiveg_rtt_max_ms=fiveg_rtt_probes.max(),
-                fiveg_rtt_std_ms=fiveg_rtt_probes.std(),
+                wifi_rtt_min_ms=wifi_rtt_probes.min() if wifi_rtt_probes.size else self.probe_timeout_ms,
+                wifi_rtt_max_ms=wifi_rtt_probes.max() if wifi_rtt_probes.size else self.probe_timeout_ms,
+                wifi_rtt_std_ms=wifi_rtt_probes.std() if wifi_rtt_probes.size else 0,
+                fiveg_rtt_min_ms=fiveg_rtt_probes.min() if fiveg_rtt_probes.size else self.probe_timeout_ms,
+                fiveg_rtt_max_ms=fiveg_rtt_probes.max() if fiveg_rtt_probes.size else self.probe_timeout_ms,
+                fiveg_rtt_std_ms=fiveg_rtt_probes.std() if fiveg_rtt_probes.size else 0,
                 observation_age_s=0
             )
 
