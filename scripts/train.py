@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from rl_agent.sac_agent import MPQUICSACAgent
+from scripts.plot_utils import plot_all
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -36,20 +37,12 @@ try:
 except Exception:
     pass
 
-import config  
-from aue_client.client import AUEClient 
-from pmf_client.client import PMFClientManager  
-from rl_agent.ppo_agent import MPQUICPPOAgent 
-from rl_agent.lstm_agent import MPQUICLSTMAgent  
-from scripts.plot_utils import (  
-    plot_bytes_sent,
-    plot_decision_time_histogram,
-    plot_decision_time_over_time,
-    plot_latency,
-    plot_network_distribution,
-    plot_ratio,
-)
-from scripts.train_utils import (  
+import config
+from aue_client.client import AUEClient
+from pmf_client.client import PMFClientManager
+from rl_agent.ppo_agent import MPQUICPPOAgent
+from rl_agent.lstm_agent import MPQUICLSTMAgent
+from scripts.train_utils import (
     create_run_dir,
     deep_merge,
     default_config_path,
@@ -58,30 +51,6 @@ from scripts.train_utils import (
     extract_metrics,
     load_yaml,
     normalize_checkpoint_path,
-    plot_action_by_scenario,
-    plot_action_stats,
-    plot_action_trajectory,
-    plot_actual_rtt_plr,
-    plot_convergence_dashboard,
-    plot_cost_breakdown_stacked,
-    plot_iter_time,
-    plot_learner_diagnostics,
-    plot_network_quality_dashboard,
-    plot_observation_age,
-    plot_path_quality_scatter_plr,
-    plot_path_quality_scatter_rtt,
-    plot_path_quality_scatter_rtt_vs_plr,
-    plot_plr_conditions,
-    plot_reward,
-    plot_plr_by_traffic_class,
-    plot_reward_breakdown_stacked,
-    plot_reward_by_traffic_class,
-    plot_reward_components,
-    plot_reward_heatmap,
-    plot_rtt_by_traffic_class,
-    plot_rtt_conditions,
-    plot_scenario_distribution,
-    plot_total_reward_per_episode,
     resolve_run_dir,
     save_episode_csv,
     save_metrics_csv,
@@ -511,66 +480,9 @@ def main() -> int:
     (run_dir / "summary.json").write_text(json.dumps(to_jsonable(summary), indent=2))
     print(json.dumps(to_jsonable(summary), indent=2))
 
-    if rows:
-        print("[train] Generating plots...")
-        plot_reward(rows, run_dir / "reward_curve.png")
-        plot_iter_time(rows, run_dir / "iteration_time.png")
-        plot_learner_diagnostics(rows, run_dir / "training_diagnostics.png")
-        plot_rtt_conditions(rows, run_dir / "rtt_conditions.png")
-        plot_plr_conditions(rows, run_dir / "plr_conditions.png")
-        plot_action_stats(rows, run_dir / "action_stats.png")
-        plot_reward_components(rows, run_dir / "reward_components.png")
-        plot_observation_age(rows, run_dir / "observation_age.png")
-        plot_convergence_dashboard(rows, run_dir / "convergence_dashboard.png")
-        plot_reward_breakdown_stacked(rows, run_dir / "reward_breakdown_stacked.png")
-        plot_actual_rtt_plr(rows, run_dir / "actual_rtt_plr.png")
-        plot_cost_breakdown_stacked(rows, run_dir / "cost_breakdown_stacked.png")
-        if episode_rows:
-            plot_total_reward_per_episode(episode_rows, run_dir / "total_reward_per_episode.png")
-        if training_records:
-            plot_latency(
-                training_records,
-                run_dir / "latency_over_time.png",
-                title="Training Step Latency Over Time",
-            )
-            if any(r.get("inter_step_time_ms") is not None for r in training_records):
-                plot_decision_time_over_time(
-                    training_records,
-                    run_dir / "inter_step_time.png",
-                    "inter_step_time_ms",
-                    "Inter-Step Time (ms)",
-                    title="Training Inter-Step Time",
-                )
-                plot_decision_time_histogram(
-                    training_records,
-                    run_dir / "inter_step_time_histogram.png",
-                    "inter_step_time_ms",
-                    "Inter-Step Time (ms)",
-                    title="Training Inter-Step Time Distribution",
-                )
-            plot_ratio(training_records, run_dir / "ratio_over_time.png")
-            plot_network_distribution(training_records, run_dir / "network_distribution.png")
-            plot_action_trajectory(training_records, run_dir / "action_trajectory.png")
-            plot_path_quality_scatter_rtt(training_records, run_dir / "path_quality_scatter_rtt.png")
-            plot_path_quality_scatter_plr(training_records, run_dir / "path_quality_scatter_plr.png")
-            plot_path_quality_scatter_rtt_vs_plr(training_records, run_dir / "path_quality_scatter_rtt_vs_plr.png")
-            plot_network_quality_dashboard(
-                rows, run_dir / "network_quality_dashboard.png",
-                step_records=training_records,
-            )
-            plot_bytes_sent(training_records, run_dir / "bytes_sent.png")
-
-        # scenario-aware plots (only meaningful with --with-scenarios)
-        if with_scenarios and episode_rows:
-            plot_reward_by_traffic_class(episode_rows, run_dir / "reward_by_traffic_class.png")
-            plot_scenario_distribution(episode_rows, run_dir / "scenario_distribution.png")
-            plot_action_by_scenario(episode_rows, run_dir / "action_by_scenario.png")
-            plot_reward_heatmap(episode_rows, run_dir / "reward_heatmap.png")
-        if with_scenarios and training_records:
-            plot_rtt_by_traffic_class(training_records, run_dir / "rtt_by_traffic_class.png")
-            plot_plr_by_traffic_class(training_records, run_dir / "plr_by_traffic_class.png")
-
-        print(f"[train] Plots saved to {run_dir}")
+    print("[train] Generating plots...")
+    plot_all(run_dir)
+    print(f"[train] Plots saved to {run_dir}")
 
     print("\n[train] Done.")
     return 1 if failed else 0
