@@ -301,6 +301,7 @@ class RLEnv(gym.Env):
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
         self.current_step = 0
+        self._episode_idx += 1
 
         # WARNING: The environment should only be used during training. We randomize the initial wifi ratio
         #          to let the agent encounter more situations
