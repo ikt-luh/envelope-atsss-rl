@@ -43,8 +43,6 @@ class HeuristicAgent:
         pmf_client=None,
         session_id: str = "default",
         training_records=None,
-        early_termination_reward_threshold=None,
-        early_termination_window: int = 50,
     ):
         self.session_id = session_id
         logger.info(f"Heuristic agent initialized: {self.heuristic_type} (alpha={self.alpha})")

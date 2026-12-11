@@ -5,7 +5,6 @@ from scenarios.config_space import (
     CrossTrafficIfaceMode,
     WiFiFiveGPair,
     ScenarioSettings,
-    TrafficClass,
     load_scenario_settings,
     wifi_fiveg_mbps_for_ratio,
 )
@@ -17,7 +16,6 @@ __all__ = [
     "CrossTrafficIfaceMode",
     "WiFiFiveGPair",
     "ScenarioSettings",
-    "TrafficClass",
     "load_scenario_settings",
     "wifi_fiveg_mbps_for_ratio",
     "ScenarioConfig",

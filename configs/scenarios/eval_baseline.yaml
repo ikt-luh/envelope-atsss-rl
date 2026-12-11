@@ -1,16 +1,10 @@
-# minimal scenario config file for RTT and packet loss tests
-episodes_per_config: 1
-seed: 42
-
-# bursty: 5 Mbit every 0.5 s
-bursty_mbit_per_period: 5
-bursty_period_s: 0.5
-# control and bulk traffic Mbps
-control_bandwidth_mbps: 0.5
-bulk_mbps: 10
+traffic:
+  - { mbit_per_second: 0.5, label: "control" }
+  - { mbit_per_second: 10, label: "bulk" }
+  - { mbit_per_burst: 5, burst_interval_s: 0.5, label: "burst" }
 
 rtt_pairs:
   - { wifi: 0, fiveg: 0 }
 
 loss_pairs:
-  - { wifi: 0.0, fiveg: 0.0 }
+  - { wifi: 0, fiveg: 0 }

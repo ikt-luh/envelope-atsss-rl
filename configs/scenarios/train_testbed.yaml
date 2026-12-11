@@ -1,17 +1,16 @@
-# minimal scenario config file for RTT and packet loss tests
-episodes_per_config: 1
-seed: 42
+traffic:
+  - { mbit_per_second: 0.5, label: "control" }
+  - { mbit_per_second: 10, label: "bulk" }
+  - { mbit_per_burst: 5, burst_interval_s: 0.5, label: "burst" }
 
-# bursty: 5 Mbit every 0.5 s
-bursty_mbit_per_period: 5
-bursty_period_s: 0.5
-# control and bulk traffic Mbps
-control_bandwidth_mbps: 0.5
-bulk_mbps: 10
+# assuming base rtt of wifi 5ms, fiveg 30ms
+rtt_pairs:
+  - { wifi: [0, 25],  fiveg: [0, 20], weight: 0.1667 }
+  - { wifi: [25, 45], fiveg: [0, 20], weight: 0.6666 }
+  - { wifi: [45, 70], fiveg: [0, 20], weight: 0.1667 }
 
-rtt_pairs: # rtt in ms
-  # baseline is wifi ~5ms, 5g ~30ms
-  - { wifi: [0, 45], fiveg: [0, 20] }
-
-loss_pairs: # loss in percent
-  - { wifi: [0, 5], fiveg: [0, 5] }
+loss_pairs:
+  - { wifi: [0, 0],   fiveg: [0, 0],   weight: 0.20 }
+  - { wifi: [0, 0],   fiveg: [5, 5],   weight: 0.30 }
+  - { wifi: [5, 5],   fiveg: [0, 0],   weight: 0.30 }
+  - { wifi: [0, 10],  fiveg: [0, 10],  weight: 0.20 }

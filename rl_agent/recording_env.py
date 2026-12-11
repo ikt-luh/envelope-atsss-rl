@@ -80,7 +80,6 @@ class RecordingEnv(gym.Wrapper):
                 "stability_term",
                 "reward_total",
                 # scenarios
-                "traffic_class",
                 "cross_traffic_mbps",
                 "cross_traffic_on_wifi",
                 "user_data_mode",

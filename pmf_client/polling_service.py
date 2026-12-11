@@ -853,6 +853,7 @@ class PMFPollingService:
                         self._cache.wifi_rtt_min_ms = rtt_min
                         self._cache.wifi_rtt_max_ms = rtt_max
                         self._cache.wifi_rtt_std_ms = rtt_std
+                        self._cache.wifi_rtt_valid = True
                         logger.info(f"Updated WiFi RTT: {rtt_ms:.2f}ms")
                     else:
                         sentinel = float(self.probe_timeout_ms)
@@ -860,6 +861,7 @@ class PMFPollingService:
                         self._cache.wifi_rtt_min_ms = sentinel
                         self._cache.wifi_rtt_max_ms = sentinel
                         self._cache.wifi_rtt_std_ms = 0.0
+                        self._cache.wifi_rtt_valid = False
                         logger.info(f"Updated WiFi RTT: {sentinel:.2f}ms (RTT was None)")
 
                     if self.get_plr_from_rtt_job:
@@ -882,6 +884,7 @@ class PMFPollingService:
                         self._cache.fiveg_rtt_min_ms = rtt_min
                         self._cache.fiveg_rtt_max_ms = rtt_max
                         self._cache.fiveg_rtt_std_ms = rtt_std
+                        self._cache.fiveg_rtt_valid = True
                         logger.info(f"Updated 5G RTT: {rtt_ms:.2f}ms")
                     else:
                         sentinel = float(self.probe_timeout_ms)
@@ -889,6 +892,7 @@ class PMFPollingService:
                         self._cache.fiveg_rtt_min_ms = sentinel
                         self._cache.fiveg_rtt_max_ms = sentinel
                         self._cache.fiveg_rtt_std_ms = 0.0
+                        self._cache.fiveg_rtt_valid = False
                         logger.info(f"Updated 5G RTT: {sentinel:.2f}ms (RTT was None)")
 
                     if self.get_plr_from_rtt_job:

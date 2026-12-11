@@ -3,16 +3,13 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
+import logging
 
-
-class TrafficClass(str, Enum):
-    CONTROL = "control"
-    BULK = "bulk"
-    BURSTY = "bursty"
+logger = logging.getLogger(__name__)
 
 
 class CapacityRatio(str, Enum):
@@ -41,6 +38,9 @@ class ValueOrRange:
         if self.value is None:
             assert self.range_to >= self.range_from
 
+    def is_value(self):
+        return self.value is not None
+
     def __call__(self, *args, **kwds):
         if self.value is not None:
             return self.value
@@ -51,22 +51,48 @@ class ValueOrRange:
 class WiFiFiveGPair:
     wifi: ValueOrRange
     fiveg: ValueOrRange
+    weight: float = 1.0
+    label: Optional[str] = None
 
-DEFAULT_LOSS_PAIRS: Tuple[WiFiFiveGPair, ...] = (
+
+@dataclass
+class TrafficConfig:
+    mbit_per_second: Optional[ValueOrRange]
+    mbit_per_burst: Optional[ValueOrRange]
+    burst_interval_s: Optional[ValueOrRange]
+    weight: float = 1.0
+    label: Optional[str] = None
+
+    def check(self):
+        if (
+            (self.mbit_per_burst is not None and self.mbit_per_second is not None) or
+            (self.mbit_per_burst is None and self.mbit_per_second is None)
+        ):
+            raise ValueError("Exactly one of `mbit_per_burst` or `mbit_per_second` must be specified.")
+
+        if self.mbit_per_burst is not None and self.burst_interval_s is None:
+            raise ValueError("For bursty traffic, `burst_interval_s` must be specified.")
+
+    def is_bursty(self):
+        return self.mbit_per_burst is not None
+
+    def is_continuous(self):
+        return self.mbit_per_second is not None
+
+
+DEFAULT_LOSS_PAIRS: Tuple[WiFiFiveGPair] = (
     WiFiFiveGPair(wifi=ValueOrRange(value=0.0), fiveg=ValueOrRange(value=0.0)),
-    WiFiFiveGPair(wifi=ValueOrRange(value=0.1), fiveg=ValueOrRange(value=1.0)),
-    WiFiFiveGPair(wifi=ValueOrRange(value=0.5), fiveg=ValueOrRange(value=3.0)),
 )
 
-DEFAULT_RTT_PAIRS: Tuple[WiFiFiveGPair, ...] = (
+DEFAULT_RTT_PAIRS: Tuple[WiFiFiveGPair] = (
     WiFiFiveGPair(wifi=ValueOrRange(value=0.0), fiveg=ValueOrRange(value=0.0)),
-    WiFiFiveGPair(wifi=ValueOrRange(value=30.0), fiveg=ValueOrRange(value=0.0)),
-    WiFiFiveGPair(wifi=ValueOrRange(value=0.0), fiveg=ValueOrRange(value=30.0)),
 )
 
-DEFAULT_CROSS_TRAFFIC_LEVELS: Optional[Tuple[float, ...]] = tuple()  # (0.2, 0.6, 0.9)
+DEFAULT_TRAFFIC_TUPLE: Tuple[TrafficConfig] = ()
 
-DEFAULT_CAPACITY_RATIOS: Optional[Tuple[CapacityRatio, ...]] = tuple()  # (CapacityRatio.R1_1, CapacityRatio.R1_2, CapacityRatio.R1_5)
+DEFAULT_CROSS_TRAFFIC_LEVELS: Tuple[float] = ()
+DEFAULT_CAPACITY_RATIOS: Tuple[float] = ()
+
 
 @dataclass
 class ScenarioSettings:
@@ -78,20 +104,16 @@ class ScenarioSettings:
     wifi_cap_mbps: float = 200.0
     fiveg_cap_mbps: float = 60.0
     cross_traffic_bottleneck_mbps: Optional[float] = None
-    bulk_mbps: float = 10.0
-    bursty_mbit_per_period: float = 10.0
-    bursty_period_s: float = 5.0
-    control_bandwidth_mbps: float = 0.5
     cross_traffic_port: int = 5201
     cross_traffic_iface: CrossTrafficIfaceMode = CrossTrafficIfaceMode.RANDOM
     # number of RL agent episodes per config
-    episodes_per_config: int = 1
     dry_run: bool = False
     # RTT: three levels as extra delay (ms) on WiFi / 5G (from ping + design).
-    rtt_pairs: Tuple[WiFiFiveGPair, ...] = DEFAULT_RTT_PAIRS
-    loss_pairs: Tuple[WiFiFiveGPair, ...] = DEFAULT_LOSS_PAIRS
-    cross_traffic_levels: Tuple[float, ...] = DEFAULT_CROSS_TRAFFIC_LEVELS
-    capacity_ratios: Tuple[CapacityRatio, ...] = DEFAULT_CAPACITY_RATIOS
+    rtt_pairs: Tuple[WiFiFiveGPair] = DEFAULT_RTT_PAIRS
+    loss_pairs: Tuple[WiFiFiveGPair] = DEFAULT_LOSS_PAIRS
+    traffic_tuple: Tuple[TrafficConfig] = DEFAULT_TRAFFIC_TUPLE
+    cross_traffic_levels: Tuple[float] = DEFAULT_CROSS_TRAFFIC_LEVELS
+    capacity_ratios: Tuple[CapacityRatio] = DEFAULT_CAPACITY_RATIOS
     # if set, used for iperf3 -B; otherwise resolved via `ip` on the UE.
     wifi_bind_ip: Optional[str] = None
     fiveg_bind_ip: Optional[str] = None
@@ -125,11 +147,43 @@ def _parse_wifi_fiveg_pairs(raw: Any) -> Tuple[WiFiFiveGPair, ...]:
     out: List[WiFiFiveGPair] = []
     for item in raw:
         if isinstance(item, dict):
-            out.append(WiFiFiveGPair(_parse_value_or_range(item["wifi"]), _parse_value_or_range(item["fiveg"])))
-        elif isinstance(item, (list, tuple)) and len(item) == 2:
-            out.append(WiFiFiveGPair(_parse_value_or_range(item[0]), _parse_value_or_range(item[1])))
+            weight = float(item["weight"]) if "weight" in item else 1
+            label = str(item["label"]) if "label" in item else None
+            out.append(
+                WiFiFiveGPair(
+                    wifi=_parse_value_or_range(item["wifi"]),
+                    fiveg=_parse_value_or_range(item["fiveg"]),
+                    weight=weight,
+                    label=label
+                )
+            )
         else:
             raise ValueError(f"Could not parse WifiFiveGPair {raw}")
+    return tuple(out)
+
+
+def _parse_traffic_config(raw: Any) -> Tuple[TrafficConfig]:
+    if not raw:
+        return None
+    out: List[TrafficConfig] = []
+    for item in raw:
+        if isinstance(item, dict):
+            weight = float(item["weight"]) if "weight" in item else 1
+            label = str(item["label"]) if "label" in item else None
+            mbit_per_second = _parse_value_or_range(item["mbit_per_second"]) if "mbit_per_second" in item else None
+            mbit_per_burst = _parse_value_or_range(item["mbit_per_burst"]) if "mbit_per_burst" in item else None
+            burst_interval_s = _parse_value_or_range(item["burst_interval_s"]) if "burst_interval_s" in item else None
+            out.append(
+                TrafficConfig(
+                    mbit_per_second=mbit_per_second,
+                    mbit_per_burst=mbit_per_burst,
+                    burst_interval_s=burst_interval_s,
+                    weight=weight,
+                    label=label
+                )
+            )
+        else:
+            raise ValueError(f"Could not parse TrafficConfig {raw}")
     return tuple(out)
 
 
@@ -154,15 +208,12 @@ def load_scenario_settings(data: Dict[str, Any]) -> ScenarioSettings:
         wifi_cap_mbps=float(data.get("wifi_cap_mbps", 200)),
         fiveg_cap_mbps=float(data.get("fiveg_cap_mbps", 60)),
         cross_traffic_bottleneck_mbps=float(cb) if cb is not None else None,
-        bursty_mbit_per_period=float(data.get("bursty_mbit_per_period", 10)),
-        bursty_period_s=float(data.get("bursty_period_s", 5)),
-        control_bandwidth_mbps=float(data.get("control_bandwidth_mbps", 0.5)),
         cross_traffic_port=int(data.get("cross_traffic_port", 5201)),
         cross_traffic_iface=_parse_cross_iface(data.get("cross_traffic_iface")),
-        episodes_per_config=int(data.get("episodes_per_config", 1)),
         dry_run=bool(data.get("dry_run", False)),
         rtt_pairs=_parse_wifi_fiveg_pairs(data.get("rtt_pairs")),
         loss_pairs=_parse_wifi_fiveg_pairs(data.get("loss_pairs")),
+        traffic_tuple=_parse_traffic_config(data.get("traffic")),
         cross_traffic_levels=tuple(
             float(x) for x in data.get("cross_traffic_levels", DEFAULT_CROSS_TRAFFIC_LEVELS)
         ),

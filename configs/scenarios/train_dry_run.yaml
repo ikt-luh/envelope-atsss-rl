@@ -1,0 +1,15 @@
+traffic:
+  - { mbit_per_second: 0.5, label: "control" }
+  - { mbit_per_second: 10, label: "bulk" }
+  - { mbit_per_burst: 5, burst_interval_s: 0.5, label: "burst" }
+
+rtt_pairs:
+  - { wifi: [5, 30],  fiveg: [30, 50], weight: 0.1667 }
+  - { wifi: [30, 50], fiveg: [30, 50], weight: 0.6666 }
+  - { wifi: [50, 75], fiveg: [30, 50], weight: 0.1667 }
+
+loss_pairs:
+  - { wifi: [0, 0],   fiveg: [0, 0],   weight: 0.20 }
+  - { wifi: [0, 0],   fiveg: [5, 5],   weight: 0.30 }
+  - { wifi: [5, 5],   fiveg: [0, 0],   weight: 0.30 }
+  - { wifi: [0, 10],  fiveg: [0, 10],  weight: 0.20 }

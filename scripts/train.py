@@ -67,14 +67,11 @@ def build_agent(
     session_id: str,
     pmf_client: PMFClientManager,
     training_records: List[Dict[str, Any]],
-    early_termination_reward_threshold=None,
-    early_termination_window: int = 50,
     reward_params: Dict[str, Any] | None = None,
     max_steps: int = 1000,
     augment_observations: bool = False,
     augment_prob: float = 0.3,
     scenario_manager=None,
-    episodes_per_config: int = 1,
     aue_client=None,
     discrete_n=None
 ):
@@ -98,14 +95,11 @@ def build_agent(
         pmf_client,
         session_id=session_id,
         training_records=training_records,
-        early_termination_reward_threshold=early_termination_reward_threshold,
-        early_termination_window=early_termination_window,
         reward_params=reward_params or {},
         max_steps=max_steps,
         augment_observations=augment_observations,
         augment_prob=augment_prob,
         scenario_manager=scenario_manager,
-        episodes_per_config=episodes_per_config,
         aue_client=aue_client,
         discrete_n=discrete_n
     )
@@ -146,16 +140,11 @@ def build_scenario_manager(repo_root: Path, training_cfg: Dict[str, Any], dry_ru
     if getattr(config, "SCENARIO_ANE_IP", ""):
         settings.ane_ip = config.SCENARIO_ANE_IP
     settings.dry_run = settings.dry_run or getattr(config, "SCENARIO_DRY_RUN", False) or dry_run
-    ep = int(sdata.get("episodes_per_config", 1))
-    seed = sdata.get("seed", None)
-    rng = random.Random(seed) if seed is not None else random.Random()
-    if seed is not None:
-        print(f"[train] Scenario seed: {seed}")
     print(
         f"[train] Scenario iperf ports: cross_traffic={settings.cross_traffic_port} "
         "(override YAML: TESTBED_SCENARIO_IPERF_USER_PORT / TESTBED_SCENARIO_IPERF_CROSS_PORT in .env)"
     )
-    return ScenarioManager(settings, rng=rng, pmf_client=pmf_client), ep
+    return ScenarioManager(settings, pmf_client=pmf_client)
 
 
 def _configure_training_logging(verbose: bool) -> None:
@@ -187,6 +176,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Train RL agent with PMF")
     parser.add_argument("--agent", choices=["ppo", "lstm", "sac"], default=None)
     parser.add_argument("--config", default=None, help="Path to YAML config")
+    parser.add_argument("--seed", type=int, default=None, help="Set training seed")
     parser.add_argument("--iterations", type=int, default=None)
     parser.add_argument("--checkpoint-freq", type=int, default=None)
     parser.add_argument("--sequence-len", type=int, default=None)
@@ -213,6 +203,13 @@ def main() -> int:
         help="Verbose outputs",
     )
     args = parser.parse_args()
+
+    if args.seed is not None:
+        import numpy as np
+        import torch
+        torch.seed(args.seed)
+        np.random.seed(args.seed)
+        random.seed(args.seed)
 
     _configure_training_logging(os.environ.get("RL_VERBOSE", "").lower() in ("1", "true", "yes") or args.verbose)
 
@@ -310,29 +307,21 @@ def main() -> int:
     if not pmf_ready:
         print(f"[train] WARNING: No PMF metrics after {wait_s:.0f}s. Training will likely fail -- check PMF connectivity.")
 
-    early_term_threshold = cfg.get("early_termination_reward_threshold")
-    early_term_window = cfg.get("early_termination_window", 50)
     reward_params = cfg.get("reward_params", {})
+    print(f"[train] reward params: {reward_params}.")
     max_steps = cfg.get("max_steps", 1000)
     augment_observations = cfg.get("augment_observations", False)
     augment_prob = cfg.get("augment_prob", 0.3)
 
     with_scenarios = bool(args.with_scenarios or cfg.get("with_scenarios", False))
     scenario_manager = None
-    episodes_per_config = 1
     if with_scenarios:
-        scenario_manager, episodes_per_config = build_scenario_manager(repo_root, cfg, dry_run=args.dry_run, pmf_client=pmf_client)
+        scenario_manager = build_scenario_manager(repo_root, cfg, dry_run=args.dry_run, pmf_client=pmf_client)
         atexit.register(scenario_manager.shutdown)
         print(
-            f"[train] Scenarios: enabled (episodes_per_config={episodes_per_config}, "
+            f"[train] Scenarios: enabled"
             f"file={scenario_config_file})"
         )
-        if early_term_threshold is not None:
-            print(
-                "[train] WARNING: early_termination_reward_threshold is set with "
-                "--with-scenarios. Easy scenarios will terminate early, biasing "
-                "training away from hard scenarios. Set to null to disable."
-            )
     else:
         print("[train] Scenarios: disabled")
 
@@ -344,14 +333,11 @@ def main() -> int:
         session_id=session_id,
         pmf_client=pmf_client,
         training_records=training_records,
-        early_termination_reward_threshold=early_term_threshold,
-        early_termination_window=early_term_window,
         reward_params=reward_params,
         max_steps=max_steps,
         augment_observations=augment_observations,
         augment_prob=augment_prob,
         scenario_manager=scenario_manager,
-        episodes_per_config=episodes_per_config,
         aue_client=aue_client,
         discrete_n=args.discrete_n
     )
@@ -483,8 +469,7 @@ def main() -> int:
     print("[train] Generating plots...")
     plot_all(run_dir)
     print(f"[train] Plots saved to {run_dir}")
-
-    print("\n[train] Done.")
+    print("[train] Done.")
     return 1 if failed else 0
 
 

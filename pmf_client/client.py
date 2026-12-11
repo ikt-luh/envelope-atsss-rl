@@ -167,8 +167,8 @@ class PMFClientManager:
             return PMFMetrics(
                 wifi_rtt_ms=wifi_rtt_probes.mean() if wifi_rtt_probes.size else self.probe_timeout_ms,
                 fiveg_rtt_ms=fiveg_rtt_probes.mean() if fiveg_rtt_probes.size else self.probe_timeout_ms,
-                wifi_valid=True,
-                fiveg_valid=True,
+                wifi_valid=wifi_rtt_probes.size > 0,
+                fiveg_valid=fiveg_rtt_probes.size > 0,
                 wifi_plr=wifi_plr,
                 fiveg_plr=fiveg_plr,
                 timestamp="dummy_time",

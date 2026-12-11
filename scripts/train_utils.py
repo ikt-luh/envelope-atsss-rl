@@ -290,7 +290,7 @@ def enrich_episode_rows_with_scenarios(
             continue
 
         ep_row["scenario_label"] = steps[0].get("scenario_label")
-        ep_row["traffic_class"] = steps[0].get("traffic_class")
+        ep_row["traffic_class"] = steps[0].get("traffic_idx")
         ep_row["capacity_ratio_idx"] = steps[0].get("capacity_ratio_idx")
         wifi_ratios = [s["wifi_ratio"] for s in steps if s.get("wifi_ratio") is not None]
         rewards = [s["reward_total"] for s in steps if s.get("reward_total") is not None]

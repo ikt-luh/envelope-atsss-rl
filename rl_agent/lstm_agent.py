@@ -46,21 +46,15 @@ def _create_lstm_env(env_config):
     pmf = registry_data.get("pmf_client")
     sid = registry_data.get("session_id", "default")
     records = registry_data.get("training_records")
-    early_term_threshold = registry_data.get("early_termination_reward_threshold")
-    early_term_window = registry_data.get("early_termination_window", 50)
     reward_params = registry_data.get("reward_params", {})
     max_steps = registry_data.get("max_steps", 1000)
     scenario_manager = registry_data.get("scenario_manager")
-    episodes_per_config = registry_data.get("episodes_per_config", 1)
     discrete_n = registry_data.get("discrete_n")
     env = MPQUICLSTMEnv(
         decision_interval, pmf, sid,
         reward_params=reward_params,
-        early_termination_reward_threshold=early_term_threshold,
-        early_termination_window=early_term_window,
         max_steps=max_steps,
         scenario_manager=scenario_manager,
-        episodes_per_config=episodes_per_config,
         discrete_n=discrete_n,
     )
     if records is not None:
@@ -109,12 +103,9 @@ class MPQUICLSTMAgent:
         pmf_client=None,
         session_id: str = "default",
         training_records=None,
-        early_termination_reward_threshold: Optional[float] = None,
-        early_termination_window: int = 50,
         reward_params: Optional[Dict[str, Any]] = None,
         max_steps: int = 1000,
         scenario_manager=None,
-        episodes_per_config: int = 1,
         discrete_n=None,
         **kwargs,
     ):
@@ -141,12 +132,9 @@ class MPQUICLSTMAgent:
             "pmf_client": pmf_client,
             "session_id": session_id,
             "training_records": training_records,
-            "early_termination_reward_threshold": early_termination_reward_threshold,
-            "early_termination_window": early_termination_window,
             "reward_params": reward_params or {},
             "max_steps": max_steps,
             "scenario_manager": scenario_manager,
-            "episodes_per_config": episodes_per_config,
             "discrete_n": discrete_n
         }
 

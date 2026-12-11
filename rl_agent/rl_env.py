@@ -258,11 +258,8 @@ class RLEnv(gym.Env):
         pmf_client=None,
         session_id: str = "default",
         reward_params: Optional[Dict[str, Any]] = None,
-        early_termination_reward_threshold: Optional[float] = None,
-        early_termination_window: int = 50,
         max_steps: int = 1000,
         scenario_manager: Optional[ScenarioManager] = None,
-        episodes_per_config: int = 1,
         discrete_n: Optional[bool] = None,
         aue_client=None,
     ):
@@ -272,8 +269,6 @@ class RLEnv(gym.Env):
         self.session_id = session_id
         self.aue_client = aue_client
         self.reward_params = reward_params or {}
-        self.early_termination_reward_threshold = early_termination_reward_threshold
-        self.early_termination_window = early_termination_window
         self.current_step = 0
         self.max_steps = max_steps
         self.current_observation = OBS_PLACEHOLDER.copy()
@@ -282,7 +277,6 @@ class RLEnv(gym.Env):
         self._last_reward_components: Dict[str, float] = {}
         self._episode_idx: int = 0
         self.scenario_manager = scenario_manager
-        self.episodes_per_config = max(1, int(episodes_per_config))
         self._scenario_info: Dict[str, Any] = {}
 
         self.observation_space = spaces.Box(
@@ -315,7 +309,6 @@ class RLEnv(gym.Env):
 
         self._reward_history = []
         self._last_reward_components = {}
-        self._episode_idx += 1
 
         # first apply the action in the environment
         if self.aue_client is not None:
@@ -325,10 +318,8 @@ class RLEnv(gym.Env):
                 logger.warning("AUE send_ratio failed: %s", e)
 
         if self.scenario_manager is not None:
-            if (self._episode_idx - 1) % self.episodes_per_config == 0:
-                cfg: ScenarioConfig = self.scenario_manager.sample_and_apply()
-                # print(f"[train] Applying scenario {cfg.label}, rtt {cfg.wifi_extra_delay_ms}, {cfg.fiveg_extra_delay_ms}, loss {cfg.wifi_loss_pct}, {cfg.fiveg_loss_pct}")
-                self._scenario_info = cfg.to_log_dict()
+            cfg: ScenarioConfig = self.scenario_manager.sample_and_apply()
+            self._scenario_info = cfg.to_log_dict()
         else:
             self._scenario_info = {}
 
@@ -366,6 +357,7 @@ class RLEnv(gym.Env):
         if self.action_is_discrete:
             wifi_ratio = self.discrete_to_continuous_action(action.item(), self.discrete_n)
         else:
+            # logger.warning(f"Received continuous action {action}")
             wifi_ratio = float(np.clip(action.item(), 0.0, 1.0))
 
         # first apply the action in the environment
@@ -413,14 +405,6 @@ class RLEnv(gym.Env):
         # are never done, only truncated
         done = False
         truncated = self.current_step >= self.max_steps
-        if not truncated and self.early_termination_reward_threshold is not None:
-            self._reward_history.append(reward)
-            if len(self._reward_history) > self.early_termination_window:
-                self._reward_history.pop(0)
-            if len(self._reward_history) >= self.early_termination_window:
-                mean_reward = sum(self._reward_history) / len(self._reward_history)
-                if mean_reward >= self.early_termination_reward_threshold:
-                    truncated = True
 
         info = {
             "step": self.current_step,
@@ -470,7 +454,7 @@ class RLEnv(gym.Env):
         rtt_term = math.log(1.0 - rtt_norm + epsilon)
         plr_term = math.log(1.0 - plr_norm + epsilon)
         stability_term = math.log(1.0 + alpha * change)
-        reward = rtt_term + plr_term - stability_term
+        reward = rtt_term + plr_term - stability_term # rtt_term + plr_term - stability_term
 
         last_reward_components = {
             "wifi_ratio": wifi_ratio,
@@ -502,11 +486,8 @@ class MPQUICPPOEnv(RLEnv):
         pmf_client=None,
         session_id: str = "default",
         reward_params: Optional[Dict[str, Any]] = None,
-        early_termination_reward_threshold: Optional[float] = None,
-        early_termination_window: int = 50,
         max_steps: int = 1000,
         scenario_manager: Any = None,
-        episodes_per_config: int = 1,
         discrete_n: Optional[bool] = None,
         aue_client=None,
         window_size: int = 10,
@@ -516,11 +497,8 @@ class MPQUICPPOEnv(RLEnv):
             pmf_client=pmf_client,
             session_id=session_id,
             reward_params=reward_params,
-            early_termination_reward_threshold=early_termination_reward_threshold,
-            early_termination_window=early_termination_window,
             max_steps=max_steps,
             scenario_manager=scenario_manager,
-            episodes_per_config=episodes_per_config,
             discrete_n=discrete_n,
             aue_client=aue_client,
         )

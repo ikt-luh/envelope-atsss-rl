@@ -11,11 +11,6 @@ reward_params:
   r_max: 2.0
   epsilon: 1.0e-6
   alpha: 15
-# WARNING: Do NOT enable early termination with --with-scenarios. Easy scenarios
-# (no impairment) produce high rewards immediately, causing premature episode
-# termination and biasing training away from hard scenarios.
-early_termination_reward_threshold: null
-early_termination_window: 50
 max_steps: 200
 
 

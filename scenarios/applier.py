@@ -14,7 +14,7 @@ import traceback
 from typing import List, Optional
 
 from pmf_client.client import PMFClientManager
-from scenarios.config_space import ScenarioSettings, TrafficClass
+from scenarios.config_space import ScenarioSettings
 from scenarios.sampler import ScenarioConfig, sample_random_config
 from scripts.traffic_gen import get_bytes_sent, reset_bytes_sent, run_fifo_writer
 
@@ -407,14 +407,16 @@ class ScenarioApplier:
         traffic_gen_mode = "bursty" if is_burst_mode else "periodic"
         info_mbps = cfg.bursty_mbit_per_period if is_burst_mode else cfg.user_data_mbps
         info_extra = f'{cfg.bursty_period_s} s' if is_burst_mode else ''
-        if cfg.traffic_class == TrafficClass.CONTROL:
+        if cfg.user_data_mbps <= 1.0:
             # small chunk size for fine-grained control
-            # Example: 0.5 Mbps => 62.5 kBs => 125 chunks of size 500 B per second
-            chunk_size = 500
-        else:
-            # big chunk size for bulky traffic
+            # Example: 0.5 Mbps => 62.5 kBs => 62 chunks of size 1000 B per second
+            chunk_size = 1_000
+        elif cfg.user_data_mbps <= 20.0:
+            # bigger chunk size for bulky traffic
             # as we want to avoid having to spend too many cycles on traffic gen
             chunk_size = 16_000
+        else:
+            chunk_size = 64_000
 
         # NOTE: user traffic can be enabled here even in dry run for debugging purposes
         user_traffic_enabled = not self.dry_run  # or True
@@ -426,11 +428,11 @@ class ScenarioApplier:
             self._mpquic_traffic_gen_thread = threading.Thread(
                 target=run_fifo_writer,
                 args=(
-                    self.settings.mpquic_fifo_input_path, 
-                    traffic_gen_mode, 
-                    cfg.user_data_mbps, 
-                    cfg.bursty_mbit_per_period, 
-                    cfg.bursty_period_s, 
+                    self.settings.mpquic_fifo_input_path,
+                    traffic_gen_mode,
+                    cfg.user_data_mbps,
+                    cfg.bursty_mbit_per_period,
+                    cfg.bursty_period_s,
                     chunk_size,
                     # event to stop the thread
                     self._mpquic_traffic_gen_thread_event,
@@ -561,12 +563,10 @@ class ScenarioManager:
         self,
         settings: ScenarioSettings,
         *,
-        rng: Optional[random.Random] = None,
         use_sudo: bool = True,
         pmf_client: Optional[object] = None,
     ):
         self.settings = settings
-        self.rng = rng or random.Random()
         self.applier = ScenarioApplier(settings, use_sudo=use_sudo, pmf_client=pmf_client)
         self.watcher = TrafficWatcher(settings)
 
@@ -574,7 +574,7 @@ class ScenarioManager:
         self._pmf_client = pmf_client
 
     def sample_and_apply(self) -> ScenarioConfig:
-        cfg = sample_random_config(self.settings, self.rng)
+        cfg = sample_random_config(self.settings)
         self.applier.apply(cfg)
         self.current_config = cfg
         if self._pmf_client is not None:

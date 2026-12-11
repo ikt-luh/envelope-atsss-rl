@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional
 
 import numpy as np
 
-from scenarios.applier import ScenarioManager, TrafficWatcher
+from scenarios.applier import TrafficWatcher
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -50,17 +50,17 @@ from scripts.plot_utils import (
     plot_eval_timeline_conditions_action,
     plot_latency,
     plot_network_distribution,
+    plot_plr_by_traffic_class,
     plot_ratio,
+    plot_reward_by_scenario,
+    plot_reward_by_traffic_class,
+    plot_rtt_by_traffic_class,
+    plot_scenario_distribution,
+    plot_action_by_scenario
 )
 from scripts.train_utils import (
     deep_merge,
     load_yaml,
-    plot_action_by_scenario,
-    plot_reward_by_scenario,
-    plot_reward_by_traffic_class,
-    plot_rtt_by_traffic_class,
-    plot_plr_by_traffic_class,
-    plot_scenario_distribution,
 )
 
 logger = logging.getLogger(__name__)
@@ -311,6 +311,7 @@ def main() -> int:
     parser.add_argument("--heuristic", default="lb-rtt-min", help="Heuristic type when agent=heuristic: lb-rtt-min or lb-plr-min (default: lb-rtt-min)")
     parser.add_argument("--heuristic-alpha", type=float, default=0.95, help="EMA alpha (default: 0.95)")
     parser.add_argument("--sequence-len", type=int, default=10, help="LSTM sequence length (default: 10)")
+    parser.add_argument("--seed", type=int, default=None, help="Set training seed")
     parser.add_argument("--steps", type=int, default=100, help="Number of evaluation steps")
     parser.add_argument("--episodes", type=int, default=1, help="Number of episodes (per config, scenarios only)")
     parser.add_argument("--interval-s", type=float, default=None, help="Seconds between steps (default: DECISION_INTERVAL)")
@@ -336,8 +337,8 @@ def main() -> int:
     parser.add_argument(
         "--settle-s",
         type=float,
-        default=5.0,
-        help="Seconds to wait after applying a scenario before collecting data (default: 5)",
+        default=2.0,
+        help="Seconds to wait after applying a scenario before collecting data (default: 2)",
     )
     parser.add_argument(
         "--verbose",
@@ -347,6 +348,13 @@ def main() -> int:
     parser.add_argument("--dry-run", dest='dry_run', action='store_true')
     parser.set_defaults(dry_run=False)
     args = parser.parse_args()
+
+    if args.seed is not None:
+        import torch
+        import random
+        torch.seed(args.seed)
+        np.random.seed(args.seed)
+        random.seed(args.seed)
 
     logging.basicConfig(
         level=logging.INFO if args.verbose else logging.WARNING,
@@ -460,7 +468,7 @@ def main() -> int:
     if args.with_scenarios:
         from scenarios.applier import ScenarioApplier
         from scenarios.config_space import load_scenario_settings
-        from scenarios.rollout import experiment_config_list
+        from scenarios.sampler import experiment_config_list
 
         sp = Path(args.scenario_config)
         if not sp.is_absolute():
@@ -493,7 +501,7 @@ def main() -> int:
             episode_index = 0
             for sc_idx, sc_cfg in enumerate(scenario_configs):
                 label = sc_cfg.label or f"scenario_{sc_idx}"
-                tc = sc_cfg.traffic_class.value
+                tc = sc_cfg.traffic_idx
                 print(f"\n[eval] Scenario {sc_idx + 1}/{len(scenario_configs)}: {label}")
 
                 for _ in range(args.episodes):

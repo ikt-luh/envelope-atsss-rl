@@ -8,7 +8,10 @@ from typing import Any, Dict, List
 
 import matplotlib
 import numpy as np
+import pandas as pd
 
+import config
+from rl_agent.rl_env import RLEnv
 from scripts.train_utils import load_results
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -1363,6 +1366,200 @@ def plot_path_quality_scatter_plr(records: List[Dict[str, Any]], out_path: Path)
     plt.close(fig)
 
 
+def get_reward(wifi_rtt_ms, fiveg_rtt_ms, wifi_plr, fiveg_plr, wifi_ratio, alpha=0):
+    reward, _ = RLEnv.get_reward_and_metrics([wifi_rtt_ms * 1e-3, fiveg_rtt_ms * 1e-3, wifi_plr, fiveg_plr], wifi_ratio, None, config.PMF_PROBE_TIMEOUT_MS / 1_000.0, alpha=alpha)
+    return reward
+
+
+def compute_reward_gap(df):
+    df["reward_gap"] = np.asarray([
+        get_reward(wifi_rtt_ms, fiveg_rtt_ms, wifi_plr, fiveg_plr, 1.0) - get_reward(wifi_rtt_ms, fiveg_rtt_ms, wifi_plr, fiveg_plr, 0.0)
+        for wifi_rtt_ms, fiveg_rtt_ms, wifi_plr, fiveg_plr in zip(df["wifi_rtt_ms"], df["fiveg_rtt_ms"], df["wifi_plr"], df["fiveg_plr"])
+    ])
+
+
+def plot_path_quality_ratio_heatmap(records: List[Dict[str, Any]], out_path: Path) -> None:
+    df = pd.DataFrame(records)
+
+    metrics = [
+        "wifi_rtt_ms", "fiveg_rtt_ms", "wifi_plr", "fiveg_plr",
+        "wifi_ratio", "reward_gap",
+    ]
+    episodes = df.groupby("episode_idx")[metrics].mean()
+
+    rtt_gap_ms = episodes["wifi_rtt_ms"] - episodes["fiveg_rtt_ms"]
+    plr_gap_pp = 100 * (episodes["wifi_plr"] - episodes["fiveg_plr"])
+
+    rtt_bins = pd.cut(rtt_gap_ms, [-np.inf, -15, -5, 5, 15, np.inf])
+    plr_bins = pd.cut(plr_gap_pp, [-np.inf, -5, -3, -1, 1, 3, 5, np.inf])
+
+    cells = episodes.groupby([rtt_bins, plr_bins], observed=False)["wifi_ratio"]
+    means = cells.mean().unstack()
+    counts = cells.count().unstack()
+
+    fig, (ax, reward_ax) = plt.subplots(1, 2, figsize=(16, 5), layout="constrained")
+    heatmap = ax.imshow(
+        means.to_numpy(), cmap="RdYlGn", vmin=0, vmax=1, aspect="auto"
+    )
+    fig.colorbar(heatmap, ax=ax, label="Mean Wi-Fi ratio")
+
+    for row in range(len(means.index)):
+        for col in range(len(means.columns)):
+            count = counts.iat[row, col]
+            if count:
+                ax.text(
+                    col, row, f"{means.iat[row, col]:.2f}\nn={count}",
+                    ha="center", va="center", fontsize=8,
+                )
+
+    ax.set_xticks(range(len(means.columns)), means.columns.astype(str))
+    ax.set_yticks(range(len(means.index)), means.index.astype(str))
+    ax.set_xlabel("Wi-Fi PLR - 5G PLR (percentage points)")
+    ax.set_ylabel("Wi-Fi RTT - 5G RTT (ms)")
+
+    reward_means = (
+        episodes.groupby([rtt_bins, plr_bins], observed=False)["reward_gap"]
+        .mean()
+        .unstack()
+        .reindex_like(means)
+    )
+    limit = np.nanmax(np.abs(reward_means.to_numpy())) or 1.0
+
+    reward_heatmap = reward_ax.imshow(
+        reward_means.to_numpy(), cmap="RdBu", vmin=-limit, vmax=limit, aspect="auto"
+    )
+    fig.colorbar(reward_heatmap, ax=reward_ax, label="Reward gap (Wi-Fi − 5G)")
+    reward_ax.set_xticks(range(len(means.columns)), means.columns.astype(str))
+    reward_ax.set_yticks(range(len(means.index)), means.index.astype(str))
+    reward_ax.set_xlabel("Wi-Fi PLR − 5G PLR (percentage points)")
+    reward_ax.set_ylabel("Wi-Fi RTT − 5G RTT (ms)")
+
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+
+
+def plot_path_quality_plr_episode_average(
+    records: List[Dict[str, Any]],
+    out_path: Path,
+    *,
+    show_reward_gap: bool = False,
+) -> None:
+    if not records:
+        raise ValueError("No training records to plot.")
+
+    df = pd.DataFrame(records)
+    metrics = ["wifi_rtt_ms", "fiveg_rtt_ms", "wifi_plr", "fiveg_plr", "wifi_ratio"]
+
+    if show_reward_gap:
+        compute_reward_gap(df)
+        metrics.append("reward_gap")
+
+    # Assumes episode_idx increases in training order
+    by_episode = df.groupby("episode_idx", sort=True)
+    episodes = by_episode[metrics].mean()
+    episode_sizes = by_episode.size()
+    episode_midpoints = episode_sizes.cumsum() - episode_sizes / 2
+
+    phases = ["[0%, 25%]", "(25%, 50%]", "(50%, 75%]", "(75%, 100%]"]
+    episodes["phase"] = pd.cut(
+        episode_midpoints / episode_sizes.sum(),
+        bins=[0, 0.25, 0.50, 0.75, 1.0],
+        labels=phases,
+        include_lowest=True,
+    )
+
+    rtt_gap_ms = episodes["wifi_rtt_ms"] - episodes["fiveg_rtt_ms"]
+    plr_gap_pp = 100 * (episodes["wifi_plr"] - episodes["fiveg_plr"])
+
+    rtt_labels = ["≤-15", "-15 to -5", "-5 to +5", "+5 to +15", ">+15"]
+    plr_labels = [
+        "≤-5", "-5 to -3", "-3 to -1", "-1 to +1",
+        "+1 to +3", "+3 to +5", ">+5",
+    ]
+
+    episodes["rtt_bin"] = pd.cut(
+        rtt_gap_ms,
+        bins=[-np.inf, -15, -5, 5, 15, np.inf],
+        labels=rtt_labels,
+    )
+    episodes["plr_bin"] = pd.cut(
+        plr_gap_pp,
+        bins=[-np.inf, -5, -3, -1, 1, 3, 5, np.inf],
+        labels=plr_labels,
+    )
+
+    grouped = episodes.groupby(["phase", "rtt_bin", "plr_bin"], observed=False)
+    ratio_cells = grouped["wifi_ratio"].agg(["mean", "count"])
+
+    if show_reward_gap:
+        reward_cells = grouped["reward_gap"].mean()
+        reward_limit = reward_cells.abs().max()
+        if not np.isfinite(reward_limit) or reward_limit == 0:
+            reward_limit = 1.0
+
+    n_rows = 2 if show_reward_gap else 1
+    fig, axes = plt.subplots(
+        n_rows,
+        len(phases),
+        figsize=(18, 4.5 * n_rows),
+        sharex="col",
+        sharey=True,
+        squeeze=False,
+        layout="constrained",
+    )
+
+    for col, phase in enumerate(phases):
+        ratio_ax = axes[0, col]
+        phase_cells = ratio_cells.xs(phase, level="phase")
+        means = phase_cells["mean"].unstack("plr_bin")
+        counts = phase_cells["count"].unstack("plr_bin")
+
+        ratio_heatmap = ratio_ax.imshow(
+            means.to_numpy(), cmap="RdYlGn", vmin=0, vmax=1, aspect="auto"
+        )
+
+        for row_idx, bin_idx in zip(*np.nonzero(counts.to_numpy())):
+            mean = means.iat[row_idx, bin_idx]
+            count = counts.iat[row_idx, bin_idx]
+            ratio_ax.text(
+                bin_idx,
+                row_idx,
+                f"{mean:.2f}\nn={count}",
+                ha="center",
+                va="center",
+                fontsize=8,
+            )
+
+        ratio_ax.set_title(phase)
+
+        if show_reward_gap:
+            reward_means = reward_cells.xs(phase, level="phase").unstack("plr_bin")
+            reward_heatmap = axes[1, col].imshow(
+                reward_means.to_numpy(),
+                cmap="RdBu",
+                vmin=-reward_limit,
+                vmax=reward_limit,
+                aspect="auto",
+            )
+
+        axes[-1, col].set_xticks(
+            range(len(plr_labels)), plr_labels, rotation=45, ha="right"
+        )
+
+    axes[0, 0].set_yticks(range(len(rtt_labels)), rtt_labels)
+    fig.supxlabel("Wi-Fi PLR - 5G PLR (percentage points)")
+    fig.supylabel("Wi-Fi RTT - 5G RTT (ms)")
+    fig.colorbar(ratio_heatmap, ax=axes[0], label="Mean Wi-Fi ratio")
+
+    if show_reward_gap:
+        fig.colorbar(
+            reward_heatmap, ax=axes[1], label="Reward gap (Wi-Fi - 5G)"
+        )
+
+    fig.savefig(out_path, dpi=150)
+    plt.close(fig)
+
+
 def plot_path_quality_scatter_rtt_vs_plr(records: List[Dict[str, Any]], out_path: Path) -> None:
     wifi_rtt = [r.get("wifi_rtt_ms") for r in records]
     wifi_plr = [r.get("wifi_plr") for r in records]
@@ -1469,6 +1666,10 @@ def plot_all(run_dir):
     plot_path_quality_scatter_rtt(step_records, run_dir / "path_quality_scatter_rtt.png")
     plot_path_quality_scatter_plr(step_records, run_dir / "path_quality_scatter_plr.png")
     plot_path_quality_scatter_rtt_vs_plr(step_records, run_dir / "path_quality_scatter_rtt_vs_plr.png")
+    # plot_path_quality_ratio_heatmap(results.step_metrics, run_dir / "path_quality_ratio_heatmap.png")
+    # plot_path_quality_ratio_heatmap(results.step_metrics[-int(len(results.step_metrics) / 10):], run_dir / "path_quality_ratio_heatmap_end.png")
+    plot_path_quality_plr_episode_average(results.step_metrics, run_dir / "path_quality_ratio_heatmap.png")
+    plot_path_quality_plr_episode_average(results.step_metrics, run_dir / "path_quality_ratio_heatmap_reward_gap.png", show_reward_gap=True)
     plot_network_quality_dashboard(
         rows, run_dir / "network_quality_dashboard.png",
         step_records=step_records,
