@@ -15,12 +15,38 @@ logger = logging.getLogger(__name__)
 HEURISTIC_TYPES = ("lb-rtt-min", "lb-plr-min", "lb-utility", "lb-random", "lb-wifi", "lb-fiveg", "lb-equal")
 
 
+class EMA:
+    """
+    Normalized Exponential Moving Average
+    """
+    def __init__(self, alpha):
+        self.numerator = 0
+        self.denominator = 0
+        self.alpha = alpha
+        self.decay = 1 - alpha
+        self.cache = None
+
+    def reset(self):
+        self.numerator = 0
+        self.denominator = 0
+        self.cache = None
+
+    def step(self, value):
+        self.numerator = self.decay * self.numerator + value
+        self.denominator = self.decay * self.denominator + 1.0
+        self.cache = self.numerator / self.denominator
+        return self.cache
+
+    def __call__(self):
+        return self.cache
+
+
 class HeuristicAgent:
 
     def __init__(
         self,
         heuristic_type: str = "lb-rtt-min",
-        alpha: float = 0.95,
+        alpha: float = 0.1,
     ):
         if heuristic_type not in HEURISTIC_TYPES:
             raise ValueError(
@@ -28,14 +54,14 @@ class HeuristicAgent:
                 f"Supported: {list(HEURISTIC_TYPES)}"
             )
         self.heuristic_type = heuristic_type
-        self.alpha = alpha
         self.session_id: Optional[str] = None
 
         # EMA state
-        self._smooth_wifi_rtt: Optional[float] = None
-        self._smooth_fiveg_rtt: Optional[float] = None
-        self._smooth_wifi_plr: Optional[float] = None
-        self._smooth_fiveg_plr: Optional[float] = None
+        self.alpha = alpha
+        self._smooth_wifi_rtt = EMA(alpha)
+        self._smooth_fiveg_rtt = EMA(alpha)
+        self._smooth_wifi_plr = EMA(alpha)
+        self._smooth_fiveg_plr = EMA(alpha)
 
     def initialize(
         self,
@@ -51,10 +77,10 @@ class HeuristicAgent:
 
     def reset(self):
         self.last_action = None
-        self._smooth_wifi_rtt = None
-        self._smooth_fiveg_rtt = None
-        self._smooth_wifi_pl = None
-        self._smooth_fiveg_plr = None
+        self._smooth_wifi_rtt.reset()
+        self._smooth_fiveg_rtt.reset()
+        self._smooth_wifi_plr.reset()
+        self._smooth_fiveg_plr.reset()
 
     def select_action(self, observation: np.ndarray) -> np.ndarray:
         if observation.ndim != 1 or observation.shape[0] < 4:
@@ -88,33 +114,31 @@ class HeuristicAgent:
         return self.alpha * prev + (1.0 - self.alpha) * current
 
     def _lb_rtt_min(self, observation) -> float:
-        self._smooth_wifi_rtt = self._ema(self._smooth_wifi_rtt, observation[0])
-        self._smooth_fiveg_rtt = self._ema(self._smooth_fiveg_rtt, observation[1])
-        if self._smooth_wifi_rtt < self._smooth_fiveg_rtt:
+        self._smooth_wifi_rtt.step(observation[0])
+        self._smooth_fiveg_rtt.step(observation[1])
+        if self._smooth_wifi_rtt() < self._smooth_fiveg_rtt():
             return 1.0
-        if self._smooth_wifi_rtt > self._smooth_fiveg_rtt:
+        if self._smooth_wifi_rtt() > self._smooth_fiveg_rtt():
             return 0.0
         return 0.5
 
     def _lb_plr_min(self, observation) -> float:
-        self._smooth_wifi_plr = self._ema(self._smooth_wifi_plr, observation[2])
-        self._smooth_fiveg_plr = self._ema(self._smooth_fiveg_plr, observation[3])
-        if self._smooth_wifi_plr < self._smooth_fiveg_plr:
+        self._smooth_wifi_plr.step(observation[2])
+        self._smooth_fiveg_plr.step(observation[3])
+        if self._smooth_wifi_plr() < self._smooth_fiveg_plr():
             return 1.0
-        if self._smooth_wifi_plr > self._smooth_fiveg_plr:
+        if self._smooth_wifi_plr() > self._smooth_fiveg_plr():
             return 0.0
         return 0.5
 
     def _lb_utility(self, observation) -> float:
         actions = np.arange(0, 1.01, 0.01)
         rewards = np.empty_like(actions)
-        self._smooth_wifi_rtt = self._ema(self._smooth_wifi_rtt, observation[0])
-        self._smooth_fiveg_rtt = self._ema(self._smooth_fiveg_rtt, observation[1])
-        self._smooth_wifi_plr = self._ema(self._smooth_wifi_plr, observation[2])
-        self._smooth_fiveg_plr = self._ema(self._smooth_fiveg_plr, observation[3])
         smoothed_obs = [
-            self._smooth_wifi_rtt, self._smooth_fiveg_rtt,
-            self._smooth_wifi_plr, self._smooth_fiveg_plr
+            self._smooth_wifi_rtt.step(observation[0]),
+            self._smooth_fiveg_rtt.step(observation[1]),
+            self._smooth_wifi_plr.step(observation[2]),
+            self._smooth_fiveg_plr.step(observation[3])
         ]
         for i, a in enumerate(actions):
             rewards[i], _ = RLEnv.get_reward_and_metrics(smoothed_obs, a, self.last_action, **self.reward_params)
